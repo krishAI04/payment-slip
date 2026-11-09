@@ -1,4 +1,5 @@
 import io
+import re
 from decimal import Decimal
 from pathlib import Path
 from unittest import TestCase
@@ -6,7 +7,7 @@ from unittest import TestCase
 from openpyxl import Workbook
 
 from app.parser import ValidationError, parse_workbook
-from app.pdfs import build_work_order_pdf, currency
+from app.pdfs import build_work_order_pdf, currency, slip_layout
 from app.main import make_outputs
 
 NEW_HEADER = ["S.No", "Name of Employee", "Father's Name", "ESIC No.", "Designation", "No. of days worked", "Daily rate (₹)", "Amount of wage earned", None, None, "Deduction (₹)", None, None, "Net Amt.Paid (₹)"]
@@ -44,8 +45,8 @@ def new_format(rows, **kwargs):
 
 class SuppliedWorkbookTests(TestCase):
     def test_pdf_amounts_round_to_whole_rupees(self):
-        self.assertEqual(currency(Decimal("1326.49")), "Rs. 1,326")
-        self.assertEqual(currency(Decimal("1326.50")), "Rs. 1,327")
+        self.assertEqual(currency(Decimal("1326.49")), "₹ 1,326")
+        self.assertEqual(currency(Decimal("1326.50")), "₹ 1,327")
 
     def test_new_format_reads_father_name_and_esic_number(self):
         content = new_format([[1, "Radhesyam Verma", "Lal Ji Ram Verma", "1812495008", "SW", 1, 588, 588, 0, 588, 70.56, 4.41, 74.97, 513.03, "N"]])
@@ -94,6 +95,26 @@ class SuppliedWorkbookTests(TestCase):
         slips = parse_workbook(new_format(rows))
         pdf = build_work_order_pdf(slips, "Bonus")
         self.assertTrue(pdf.startswith(b"%PDF"))
+
+    def test_long_values_are_wrapped_never_cut(self):
+        long_name = "Shivansh Singh Bhadoria Kumar Prasad Vishwakarma Chaturvedi Shrivastava"
+        long_esic = "81021420018102142001"
+        rows = [[1, long_name, long_name + " Senior", long_esic, "Senior Supervisor Electrical Maintenance", 31.5, 9999999.99, 99999999999, 99999999999, 199999999998, 99999999, 99999999, 199999999, 99999999999.99]]
+        slip = parse_workbook(new_format(rows))[0]
+        _, _, layout_rows, extra = slip_layout(slip, "Bonus")
+        values = {field.label: field.lines for _, fields in layout_rows for field in fields}
+        self.assertTrue(all(field.size == 10.5 for _, fields in layout_rows for field in fields))
+        self.assertEqual(" ".join(values["1. Name of Employee: "]), long_name)
+        self.assertEqual(" ".join(values["2. Father's Name: "]), long_name + " Senior")
+        self.assertEqual("".join(values["3. ESIC No.: "]), long_esic)
+        self.assertEqual(" ".join(values["4. Designation: "]), "Senior Supervisor Electrical Maintenance")
+        self.assertGreater(extra, 0)
+        self.assertFalse(any("..." in line for lines in values.values() for line in lines))
+
+    def test_normal_slips_stay_four_per_page(self):
+        rows = [[i, f"Employee {i}", "Father", "1812495008", "SW", 1, 588, 588, 0, 588, 70.56, 4.41, 74.97, 513.03] for i in range(1, 9)]
+        slips = parse_workbook(new_format(rows))
+        self.assertEqual(len(re.findall(rb"/Type /Page[^s]", build_work_order_pdf(slips))), 2)
 
     def test_missing_work_order_is_reported(self):
         with self.assertRaises(ValidationError):
