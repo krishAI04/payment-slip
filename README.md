@@ -20,7 +20,9 @@ The deployed app serves both the frontend and `/api` from the same URL, so no en
 
 ## Workbook mapping
 
-The parser finds each `FORM-XVII` section and uses its local heading area for Work Order, establishment, location, work description, and wage period. It reads employee rows by the visible table columns: Name of Employee, Designation, No. of days worked, Daily rate, Basic Wages, Special Reward, Total, PF, ESIC, Total deductions, and Net Amount Paid.
+The parser finds each `FORM-XVII` section and uses its local heading area for Work Order, establishment, location, work description, and wage period. It locates columns by their header text (so inserted or reordered columns still work), reading: Name of Employee, Father's Name, ESIC No., Designation, No. of days worked, Daily rate, Basic Wages, Special Reward, Total, PF, ESIC, Total deductions, and Net Amount Paid. Father's Name and ESIC No. are optional (older sheets without them still work). It reads the active sheet, or the first sheet with `FORM-XVII` sections.
+
+Blank, `NaN`, `-`, `N/A` and Excel error cells (`#N/A`, `#VALUE!`, ...) never stop generation: Basic falls back to days × rate, Total pay to basic + reward, Total deduction to PF + ESIC, Net to total − deductions, and anything else to 0. On the PDF, long text shrinks to fit its cell and is then shortened with "...", so fields never overlap.
 
 One PDF page is created per employee. Sections that share the same Work Order are combined in one PDF. Filename-invalid characters are replaced with hyphens.
 

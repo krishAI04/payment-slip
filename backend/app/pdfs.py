@@ -24,29 +24,15 @@ def currency(value: Decimal) -> str:
     return f"Rs. {money(rounded)}"
 
 
-def draw_label_value(c, x, y, label, value, bold=False, size=10.5):
-    """Draws label+value starting at x, growing rightward."""
-    label_font = "Helvetica-Bold" if bold else "Helvetica"
-    c.setFont(label_font, size)
-    c.drawString(x, y, label)
-    offset = stringWidth(label, label_font, size)
-    c.setFont("Helvetica", size)
-    c.drawString(x + offset, y, str(value))
-    return offset + stringWidth(str(value), "Helvetica", size)
+BODY_SIZE = 10.5
+MIN_SIZE = 8
 
 
-def draw_label_value_right(c, right_x, y, label, value, bold=False, size=10.5):
-    """Draws label+value ending flush at right_x, growing leftward.
-    Prevents overflow for long numbers (e.g. large 'Total' amounts)."""
-    label_font = "Helvetica-Bold" if bold else "Helvetica"
-    value_w = stringWidth(str(value), "Helvetica", size)
-    label_w = stringWidth(label, label_font, size)
-    start_x = right_x - label_w - value_w
-    c.setFont(label_font, size)
-    c.drawString(start_x, y, label)
-    c.setFont("Helvetica", size)
-    c.drawString(start_x + label_w, y, str(value))
-    return start_x
+def pdf_text(value) -> str:
+    """Standard PDF fonts only cover Latin-1; swap the rupee sign and drop anything else unprintable."""
+    text = str(value if value is not None else "").replace("₹", "Rs.")
+    text = " ".join(text.split())
+    return text.encode("latin-1", "replace").decode("latin-1")
 
 
 def fit_text(text, font, size, max_width):
@@ -56,14 +42,40 @@ def fit_text(text, font, size, max_width):
     ell = "..."
     while text and stringWidth(text + ell, font, size) > max_width:
         text = text[:-1]
-    return text + ell
+    return text.rstrip() + ell if text else ""
+
+
+def draw_field(c, x, y, max_width, label, value, bold=True, align="left"):
+    """Draw 'label value' inside a cell of max_width.
+    Long values first shrink the font, then get an ellipsis, so text never runs into the next cell."""
+    label_font = "Helvetica-Bold" if bold else "Helvetica"
+    value = pdf_text(value) or "-"
+    size = BODY_SIZE
+    while size > MIN_SIZE and stringWidth(label, label_font, size) + stringWidth(value, "Helvetica", size) > max_width:
+        size -= 0.25
+    label_w = stringWidth(label, label_font, size)
+    value = fit_text(value, "Helvetica", size, max(max_width - label_w, 0))
+    total_w = label_w + stringWidth(value, "Helvetica", size)
+    start_x = x + max_width - total_w if align == "right" else x
+    c.setFont(label_font, size)
+    c.drawString(start_x, y, label)
+    c.setFont("Helvetica", size)
+    c.drawString(start_x + label_w, y, value)
+
+
+def draw_row(c, x, y, width, fields, gap=8):
+    """fields: list of (fraction_of_width, label, value, bold, align)."""
+    cursor = x
+    for fraction, label, value, bold, align in fields:
+        cell_w = width * fraction
+        draw_field(c, cursor, y, cell_w - gap, label, value, bold, align)
+        cursor += cell_w
 
 
 def draw_slip(c: canvas.Canvas, slip: PaymentSlip, top_y: float, slot_height: float, reward_label: str):
     """Draw one wage slip inside the box [top_y - slot_height, top_y]."""
     width, _ = A4
     margin = PAGE_MARGIN
-    box_top = top_y
     box_bottom = top_y - slot_height
     inner_width = width - 2 * margin
 
@@ -74,12 +86,14 @@ def draw_slip(c: canvas.Canvas, slip: PaymentSlip, top_y: float, slot_height: fl
     pad = 8 * mm
     x = margin + pad
     right_edge = width - margin - pad
-    y = box_top - 16
+    content_w = right_edge - x
+    y = top_y - 16
 
     # Header
     c.setFillColor(HexColor("#0f172a"))
+    title = pdf_text(slip.establishment).upper() or "M/S TECHNO CREATIONS"
     c.setFont("Helvetica-Bold", 14)
-    c.drawCentredString(width / 2, y, slip.establishment.upper() or "M/S TECHNO CREATIONS")
+    c.drawCentredString(width / 2, y, fit_text(title, "Helvetica-Bold", 14, content_w))
     y -= 13
     c.setFont("Helvetica", 9)
     c.drawCentredString(width / 2, y, COMPANY_ADDRESS)
@@ -92,39 +106,49 @@ def draw_slip(c: canvas.Canvas, slip: PaymentSlip, top_y: float, slot_height: fl
     c.line(x, y, right_edge, y)
     y -= 19
 
-    # Row 1: Name of Employee (full width, own row, truncated if needed)
-    label = "1. Name of Employee: "
-    label_w = stringWidth(label, "Helvetica-Bold", 10.5)
-    name_max_w = (right_edge - x) - label_w
-    name = fit_text(slip.employee, "Helvetica", 10.5, name_max_w)
-    draw_label_value(c, x, y, label, name, True)
+    # 1-2: Employee / Father's name
+    draw_row(c, x, y, content_w, [
+        (0.5, "1. Name of Employee: ", slip.employee, True, "left"),
+        (0.5, "2. Father's Name: ", slip.father_name, True, "left"),
+    ])
     y -= 18
 
-    # Row 2: Designation / Days / Rate per day
-    draw_label_value(c, x, y, "2. Designation: ", slip.designation or "-", True)
-    draw_label_value(c, x + 180, y, "3. Days: ", money(slip.days), True)
-    draw_label_value(c, x + 280, y, "4. Rate Per Day: ", currency(slip.daily_rate), True)
+    # 3-6: ESIC No / Designation / Days / Rate
+    draw_row(c, x, y, content_w, [
+        (0.30, "3. ESIC No.: ", slip.esic_number, True, "left"),
+        (0.24, "4. Designation: ", slip.designation, True, "left"),
+        (0.17, "5. Days: ", money(slip.days), True, "left"),
+        (0.29, "6. Rate Per Day: ", currency(slip.daily_rate), True, "left"),
+    ])
     y -= 18
 
-    # Row 3: Pay (Total is right-aligned so long amounts never overflow the box)
-    c.setFont("Helvetica-Bold", 10.5)
-    c.drawString(x, y, "5. Pay")
-    draw_label_value(c, x + 46, y, "a. Basic Wages: ", currency(slip.basic_wages))
-    draw_label_value(c, x + 225, y, f"b. {reward_label}: ", currency(slip.special_reward))
-    draw_label_value_right(c, right_edge, y, "c. Total: ", currency(slip.total_pay))
+    # 7: Pay
+    section_w = 78
+    rest = content_w - section_w
+    c.setFont("Helvetica-Bold", BODY_SIZE)
+    c.drawString(x, y, "7. Pay")
+    draw_row(c, x + section_w, y, rest, [
+        (0.33, "a. Basic Wages: ", currency(slip.basic_wages), False, "left"),
+        (0.38, f"b. {reward_label}: ", currency(slip.special_reward), False, "left"),
+        (0.29, "c. Total: ", currency(slip.total_pay), False, "left"),
+    ])
     y -= 18
 
-    # Row 4: Deductions (Total is right-aligned so long amounts never overflow the box)
-    c.setFont("Helvetica-Bold", 10.5)
-    c.drawString(x, y, "6. Deductions")
-    draw_label_value(c, x + 75, y, "a. PF: ", currency(slip.pf))
-    draw_label_value(c, x + 195, y, "b. ESIC: ", currency(slip.esic))
-    draw_label_value_right(c, right_edge, y, "c. Total: ", currency(slip.total_deduction))
+    # 8: Deductions
+    c.setFont("Helvetica-Bold", BODY_SIZE)
+    c.drawString(x, y, "8. Deductions")
+    draw_row(c, x + section_w, y, rest, [
+        (0.33, "a. PF: ", currency(slip.pf), False, "left"),
+        (0.38, "b. ESIC: ", currency(slip.esic), False, "left"),
+        (0.29, "c. Total: ", currency(slip.total_deduction), False, "left"),
+    ])
     y -= 18
 
-    # Row 5: Net paid / Wage period
-    draw_label_value(c, x, y, "7. Net Amount Paid: ", currency(slip.net_paid), True)
-    draw_label_value(c, x + 260, y, "8. Wage Period: ", slip.wage_period or "-", True)
+    # 9-10: Net paid / Wage period
+    draw_row(c, x, y, content_w, [
+        (0.5, "9. Net Amount Paid: ", currency(slip.net_paid), True, "left"),
+        (0.5, "10. Wage Period: ", slip.wage_period, True, "left"),
+    ])
     y -= 16
 
     # Footer disclaimer
@@ -145,7 +169,7 @@ def draw_slip(c: canvas.Canvas, slip: PaymentSlip, top_y: float, slot_height: fl
 def build_work_order_pdf(slips: list[PaymentSlip], reward_label: str = "Special Reward") -> bytes:
     buffer = io.BytesIO()
     pdf = canvas.Canvas(buffer, pagesize=A4, pageCompression=1)
-    pdf.setTitle(f"Payment slips - {slips[0].work_order}")
+    pdf.setTitle(f"Payment slips - {slips[0].work_order}" if slips else "Payment slips")
 
     width, height = A4
     usable_height = height - 2 * PAGE_MARGIN
