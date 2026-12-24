@@ -111,10 +111,17 @@ class SuppliedWorkbookTests(TestCase):
         self.assertGreater(extra, 0)
         self.assertFalse(any("..." in line for lines in values.values() for line in lines))
 
-    def test_normal_slips_stay_four_per_page(self):
-        rows = [[i, f"Employee {i}", "Father", "1812495008", "SW", 1, 588, 588, 0, 588, 70.56, 4.41, 74.97, 513.03] for i in range(1, 9)]
+    def test_normal_slips_stay_three_per_page(self):
+        rows = [[i, f"Employee {i}", "Father", "1812495008", "SW", 1, 588, 588, 0, 588, 70.56, 4.41, 74.97, 513.03] for i in range(1, 7)]
         slips = parse_workbook(new_format(rows))
         self.assertEqual(len(re.findall(rb"/Type /Page[^s]", build_work_order_pdf(slips))), 2)
+
+    def test_slip_shows_company_work_order_and_net_amount(self):
+        slip = parse_workbook(new_format([[1, "A", "B", "1812495008", "SW", 1, 588, 588, 0, 588, 70.56, 4.41, 74.97, 513.03]]))[0]
+        header, net, _, extra = slip_layout(slip, "Bonus")
+        self.assertEqual((header.title_lines, header.work_order_lines), (["TECHNO CREATIONS"], ["HR/FNX/2627/0472"]))
+        self.assertEqual([field.lines for field in net], [["₹ 513"], ["Nov-2026"]])
+        self.assertEqual(extra, 0)
 
     def test_missing_work_order_is_reported(self):
         with self.assertRaises(ValidationError):
