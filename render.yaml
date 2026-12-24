@@ -9,3 +9,11 @@ services:
         value: 3.11.11
       - key: NODE_VERSION
         value: 20.19.0
+  - type: web
+    name: payment-slip-static
+    runtime: static
+    buildCommand: cd frontend && npm ci && npm run build
+    staticPublishPath: frontend/dist
+    envVars:
+      - key: NODE_VERSION
+        value: "22.22.0"

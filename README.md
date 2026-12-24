@@ -1,22 +1,20 @@
 # Payment Slip Generator
 
-A small, session-only Excel-to-PDF utility. It reads the supplied FORM-XVII workbook structure, validates every employee record, groups slips by Work Order, and downloads all Work Order PDFs as one ZIP.
+A small Excel-to-PDF utility that runs entirely in the browser: the Excel file is never uploaded. It reads the supplied FORM-XVII workbook structure, validates every employee record, groups slips by Work Order, and downloads all Work Order PDFs as one ZIP.
 
 ## Run locally
 
-1. Install Python 3.11+ and Node 20+.
-2. In `backend`, run `python -m venv .venv`, activate it, then run `pip install -r requirements.txt`.
-3. Start the API: `uvicorn app.main:app --reload --port 8000`.
-4. In `frontend`, run `npm install` then `npm run dev`.
-5. Open the shown Vite URL and upload an `.xlsx` or legacy `.xls` file.
+1. Install Node 22+.
+2. In `frontend`, run `npm install` then `npm run dev`.
+3. Open the shown URL and choose an `.xlsx` or legacy `.xls` file.
 
-## Deploy to Render
+`npm test` runs the tests.
 
-1. Push this repository to GitHub.
-2. In Render, choose **New +** → **Blueprint** and select the repository.
-3. Render reads `render.yaml`, builds the React frontend, installs the Python API, and deploys one web service.
+## Deploy
 
-The deployed app serves both the frontend and `/api` from the same URL, so no environment variables or CORS configuration are needed.
+The app is a static site: run `npm ci && npm run build` in `frontend` and host `frontend/dist` on any static host.
+
+On Render, `render.yaml` defines it as the free static site `payment-slip-static`. It also still defines the older Python web service `payment-slip` (`backend`), which can be removed once the static site is in use.
 
 ## Workbook mapping
 
@@ -28,8 +26,8 @@ Each A4 page holds three slips. Sections that share the same Work Order are comb
 
 ## Template adjustments
 
-Company address and contact phone are static values from the supplied wage-slip sample and are kept in `backend/app/pdfs.py`. Update `COMPANY_ADDRESS`, `CONTACT_PHONE`, or `draw_slip` to change the visual template. The remaining values come from Excel.
+Company address and contact phone are static values from the supplied wage-slip sample and are kept in `frontend/src/pdfs.js`. Update `COMPANY_ADDRESS`, `CONTACT_PHONE`, or `drawSlip` to change the visual template. The remaining values come from Excel.
 
-Slips use Times New Roman when it is installed (Windows/macOS, or `msttcorefonts` on Linux); otherwise they use the bundled Liberation Serif in `backend/app/fonts`, which is metric-compatible with Times New Roman. Amounts use the `₹` sign; if the font has no `₹` glyph it is drawn with the bundled DejaVu Serif. Both bundled fonts are freely licensed (licence files are next to them).
+Slips use the bundled Liberation Serif in `frontend/src/fonts`, which is metric-compatible with Times New Roman. It has no `₹` glyph, so that sign is drawn with the bundled DejaVu Serif. Both bundled fonts are freely licensed (licence files are next to them).
 
-Each Work Order has a checkbox in the app: ticked prints "Bonus" on its slips, unticked prints "Special Reward". The service stores no uploads or generated PDFs.
+Each Work Order has a checkbox in the app: ticked prints "Bonus" on its slips, unticked prints "Special Reward". Nothing is uploaded or stored.
