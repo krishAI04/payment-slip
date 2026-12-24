@@ -1,4 +1,4 @@
-// Same cases as the Python tests this app was ported from (amounts are in cents).
+// Amounts are in cents.
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';

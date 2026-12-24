@@ -14,7 +14,7 @@ A small Excel-to-PDF utility that runs entirely in the browser: the Excel file i
 
 The app is a static site: run `npm ci && npm run build` in `frontend` and host `frontend/dist` on any static host.
 
-On Render, `render.yaml` defines it as the free static site `payment-slip-static`. It also still defines the older Python web service `payment-slip` (`backend`), which can be removed once the static site is in use.
+On Render, `render.yaml` defines it as the free static site `payment-slip-static`.
 
 ## Workbook mapping
 
