@@ -4,6 +4,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { inflateSync } from 'node:zlib';
 import { strFromU8, unzipSync } from 'fflate';
 import { utils, write } from 'xlsx';
 import { currency, money, optionalNumber, parseWorkbook } from '../src/parser.js';
@@ -129,6 +130,17 @@ const plainRow = number => [number, `Employee ${number}`, 'Father', '1812495008'
 
 test('normal slips stay three per page', () => {
   assert.equal(pageCount(buildWorkOrderPdf(fonts, parseWorkbook(newFormat([1, 2, 3, 4, 5, 6].map(plainRow))))), 2);
+});
+
+test('dotted cut lines split the page into three equal parts', () => {
+  const cutLines = count => {
+    const pdf = Buffer.from(buildWorkOrderPdf(fonts, parseWorkbook(newFormat(Array.from({ length: count }, (_, i) => plainRow(i + 1))))));
+    const start = pdf.indexOf('stream\n', pdf.indexOf('/Type /Page')) + 7; // first page's drawing
+    const drawing = inflateSync(pdf.subarray(start)).toString('latin1');
+    return [...drawing.matchAll(/\[0\.? 4\.?\] 0\.? d\s+0\.? ([\d.]+) m/g)].map(match => Math.round(Number(match[1])));
+  };
+  assert.deepEqual(cutLines(3), [561, 281]); // 841.89 pt page, measured from the bottom
+  assert.deepEqual(cutLines(1), [561]);
 });
 
 test('slip shows company, work order and net amount', () => {

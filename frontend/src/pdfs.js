@@ -10,8 +10,8 @@ const WORK_ORDER_LABEL = 'Work Order No.: ';
 // All sizes are in points (1/72 inch), measured from the top left of an A4 page.
 const PAGE_W = 595.28, PAGE_H = 841.89;
 const SLIPS_PER_PAGE = 3;
-const PAGE_MARGIN = 22.68; // top and bottom of the page
-const SLIP_GAP = 17;
+const SLIP_GAP = 26.45; // the cut line runs through the middle
+const PAGE_MARGIN = SLIP_GAP / 2; // top and bottom; half a gap, so the cut lines split the page into equal parts
 const BODY_SIZE = 10.5, HEADING_SIZE = 11.5, NET_SIZE = 13;
 const LINE_GAP = 11.5; // distance between wrapped lines
 const CELL_GAP = 8; // empty space kept between neighbouring fields
@@ -201,6 +201,13 @@ function drawSlip(doc, layout, top, height) {
   drawCentred(doc, MIDDLE, (y + top + height - FRAME_GAP) / 2 + 2.8, FOOTER, 'regular', 9.3);
 }
 
+/** Dotted line across the whole page, showing where to tear. */
+function drawCutLine(doc, y) {
+  // Zero-length dashes with round ends print as dots.
+  doc.setLineWidth(1.1).setLineCap('round').setLineDashPattern([0, 4], 0).line(0, y, PAGE_W, y);
+  doc.setLineCap('butt').setLineDashPattern([], 0);
+}
+
 /** One PDF (as an ArrayBuffer) with every slip given. */
 export function buildWorkOrderPdf(fonts, slips, rewardLabel = 'Special Reward') {
   const doc = createDocument(fonts);
@@ -218,6 +225,8 @@ export function buildWorkOrderPdf(fonts, slips, rewardLabel = 'Special Reward') 
     }
     drawSlip(doc, layout, top, height);
     top += height + SLIP_GAP;
+    const cutY = top - SLIP_GAP / 2;
+    if (cutY < PAGE_H - 1) drawCutLine(doc, cutY); // the last slip of a full page ends at the paper's edge
   });
   return doc.output('arraybuffer');
 }
